@@ -97,19 +97,33 @@ def build_library(
     extra_args: list[str] | tuple[str, ...] = (),
     cwd: str | Path | None = None,
     zig: str | None = None,
+    modules: dict[str, str | Path] | None = None,
 ) -> Path:
     """`zig build-lib` a root .zig file into a dynamic library at `out_file`."""
+    modules = {k: Path(v).resolve() for k, v in (modules or {}).items()}
+    for name, path in modules.items():
+        if not path.is_file():
+            raise ZigBuildError(f"module {name!r}: file not found: {path}")
     source, out_file = Path(source).resolve(), Path(out_file).resolve()
+    if source.is_dir():
+        raise ZigBuildError(
+            f"{source} is a directory; pass the root .zig file (e.g. zig/lib.zig)"
+        )
+    if not source.is_file():
+        raise ZigBuildError(
+            f"Zig source file not found: {source}\n"
+            "Check `zig-source` under [tool.zigwheel] (default: zig/lib.zig)."
+        )
     out_file.parent.mkdir(parents=True, exist_ok=True)
     cmd = resolve_zig(zig) + [
         "build-lib",
         "-dynamic",
         "-O",
         optimize,
-        "--dep",
-        "zigwheel",
+        *[a for n in ["zigwheel", *modules] for a in ("--dep", n)],
         f"-Mroot={source}",
         f"-Mzigwheel={HELPER}",
+        *[f"-M{n}={path}" for n, path in modules.items()],
         f"-femit-bin={out_file}",
         *(["-target", target] if target else []),
         *extra_args,
@@ -138,6 +152,7 @@ def compile(
     optimize: str = "ReleaseFast",
     target: str | None = None,
     zig: str | None = None,
+    modules: dict[str, str | Path] | None = None,
 ) -> NativeModule:
     """Compile (cached) and load a Zig file in one call - handy for scripts and notebooks.
 
@@ -145,16 +160,28 @@ def compile(
     native.add(1, 2)
     """
     source = Path(source).resolve()
+    if source.is_dir():
+        raise ZigBuildError(
+            f"{source} is a directory; pass the root .zig file (e.g. zig/lib.zig)"
+        )
+    if not source.is_file():
+        raise ZigBuildError(f"Zig source file not found: {source}")
     cmd = resolve_zig(zig)
     h = hashlib.sha256(
         f"{' '.join(cmd)}|{_run_version(cmd)}|{optimize}|{target}".encode()
     )
-    for f in sorted(source.parent.rglob("*.zig")):
-        if ".zig-cache" not in f.parts:
-            h.update(str(f.relative_to(source.parent)).encode())
-            h.update(f.read_bytes())
+    for root in [
+        source.parent,
+        *(Path(m).resolve().parent for m in (modules or {}).values()),
+    ]:
+        for f in sorted(root.rglob("*.zig")):
+            if ".zig-cache" not in f.parts and "zig-out" not in f.parts:
+                h.update(str(f).encode())
+                h.update(f.read_bytes())
     h.update(HELPER.read_bytes())
     lib = _cache_root() / h.hexdigest()[:16] / f"{source.stem}{library_suffix()}"
     if not lib.exists():
-        build_library(source, lib, optimize=optimize, target=target, zig=zig)
+        build_library(
+            source, lib, optimize=optimize, target=target, zig=zig, modules=modules
+        )
     return NativeModule(lib)

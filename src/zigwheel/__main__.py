@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
 from . import compile as zig_compile
 from . import zig_version
@@ -53,7 +54,25 @@ def main(argv=None) -> int:
 
         print(f"built {build_in_place(args.path)}")
     elif args.cmd == "inspect":
-        mod = zig_compile(args.source, zig=args.zig)
+        src = Path(args.source)
+        if src.is_dir():
+            if not (src / "pyproject.toml").is_file():
+                raise SystemExit(
+                    f"{src} is a directory without a pyproject.toml; "
+                    "pass a .zig file or a zigwheel project directory"
+                )
+            from .backend import Project
+
+            p = Project(src.resolve())
+            mod = zig_compile(
+                p.zig_source,
+                optimize=p.optimize,
+                target=p.target,
+                zig=args.zig or p.zig,
+                modules=p.modules,
+            )
+        else:
+            mod = zig_compile(src, zig=args.zig)
         for fn in mod.functions.values():
             print(
                 fn.zig_signature

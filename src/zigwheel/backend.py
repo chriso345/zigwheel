@@ -2,13 +2,16 @@
 
 Configured via ``[tool.zigwheel]`` in pyproject.toml:
 
-    module-name   = "hello_zig._native"   # <python package>.<library stem>
-    zig           = "pypi"                # "pypi" (default) | "system" | "/path/to/zig"
-    zig-source    = "zig/lib.zig"
+    module-name   = "hello_zig._native"     # <python package>.<library stem>
+    zig           = "pypi"                  # "pypi" (default) | "system" | "/path/to/zig"
+    zig-source    = "zig/lib.zig"           # path to libary entry point
     python-source = "python"                # directory containing the package
-    optimize      = "ReleaseFast"          # optional
+    optimize      = "ReleaseFast"           # optional
     target        = "x86_64-linux-gnu.2.17" # optional: cross-compile / pin glibc
     platform-tag  = "manylinux_2_17_x86_64" # optional: wheel platform tag
+
+    [tool.zigwheel.modules]                 # optional: other Zig modules the binding file can import
+    hello_zig = "src/root.zig"              #  -> @import("hello_zig") in lib.zig
 """
 
 from __future__ import annotations
@@ -62,6 +65,8 @@ class Project:
         self.zig_source = root / cfg.get("zig-source", "zig/lib.zig")
         self.python_source = root / cfg.get("python-source", "python")
         self.optimize = cfg.get("optimize", "ReleaseFast")
+        self.modules = {n: root / path for n, path in cfg.get("modules", {}).items()}
+        self.packages = cfg.get("packages") or [self.package_path.split(".")[0]]
         self.target = cfg.get("target")
         zig = cfg.get("zig", "pypi")
         # a relative path is relative to the project root, not the build's cwd
@@ -91,6 +96,7 @@ class Project:
             target=self.target,
             cwd=self.root,
             zig=self.zig,
+            modules=self.modules,
         )
         shutil.copyfile(_HERE / "bind.py", package_dir / "_zigwheel.py")
         return lib
@@ -177,7 +183,13 @@ def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
     tag = _platform_tag(p)
     with tempfile.TemporaryDirectory() as tmp:
         stage = Path(tmp) / "stage"
-        shutil.copytree(p.python_source, stage, ignore=_IGNORE)
+        for pkg in p.packages:
+            if not (p.python_source / pkg).is_dir():
+                raise FileNotFoundError(
+                    f"package {pkg!r} not found in {p.python_source} "
+                    "(see `packages` / `module-name` in [tool.zigwheel])"
+                )
+            shutil.copytree(p.python_source / pkg, stage / pkg, ignore=_IGNORE)
         p.build_native_into(p.package_dir(stage))
         name = f"{p.dist}-{p.version}-{tag}.whl"
         _write_wheel(

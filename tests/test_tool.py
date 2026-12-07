@@ -115,3 +115,59 @@ def test_backend_reads_zig_setting_and_resolves_relative_path(tmp_path):
         "zigwheel[pypi]"
         in (new_project(tmp_path / "q", zig="pypi") / "pyproject.toml").read_text()
     )
+
+
+def test_missing_source_gives_clear_error(tmp_path):
+    with pytest.raises(ZigBuildError, match="Zig source file not found"):
+        zigwheel.compile(tmp_path / "nope.zig")
+    with pytest.raises(ZigBuildError, match="zig-source"):
+        zigwheel.build_library(tmp_path / "nope.zig", tmp_path / "out.so")
+
+
+def test_inspect_accepts_file_or_project_dir(capsys, tmp_path):
+    from zigwheel.__main__ import main
+
+    for arg in (str(HELLO), str(HELLO / "zig" / "lib.zig")):
+        assert main(["inspect", arg]) == 0
+        assert "fn add(i64, i64) i64" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="without a pyproject.toml"):
+        main(["inspect", str(tmp_path)])
+    with pytest.raises(ZigBuildError, match="is a directory"):
+        zigwheel.compile(HELLO / "zig")
+
+
+def test_extra_modules_and_package_only_wheel(tmp_path, monkeypatch):
+    """Binding file outside the library it wraps, plus stray dirs next to the package."""
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "root.zig").write_text(
+        "pub fn twice(x: i32) i32 { return x * 2; }\n"
+    )
+    (tmp_path / "bind" / "zig").mkdir(parents=True)
+    (tmp_path / "bind" / "zig" / "lib.zig").write_text(
+        'const zw = @import("zigwheel");\nconst lib = @import("mylib");\n'
+        "comptime { zw.register(@This()); }\n"
+        "pub export fn twice(x: i32) i32 { return lib.twice(x); }\n"
+    )
+    (tmp_path / "bind" / "mypkg").mkdir()
+    (tmp_path / "bind" / "mypkg" / "__init__.py").write_text("")
+    (tmp_path / "bind" / "tests").mkdir()
+    (tmp_path / "bind" / "tests" / "test_x.py").write_text("")
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "mypkg"\nversion = "1.0"\n[tool.zigwheel]\n'
+        'module-name = "mypkg._native"\nzig-source = "bind/zig/lib.zig"\npython-source = "bind"\n'
+        '[tool.zigwheel.modules]\nmylib = "src/root.zig"\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    out = tmp_path / "out"
+    out.mkdir()
+    names = zipfile.ZipFile(out / backend.build_wheel(str(out))).namelist()
+    assert "mypkg/_native.so" in names or any(
+        n.startswith("mypkg/_native.") for n in names
+    )
+    assert not any(n.startswith(("tests/", "zig/")) for n in names)  # only the package
+    p = backend.Project(tmp_path)
+    assert zigwheel.compile(p.zig_source, modules=p.modules).twice(21) == 42
+    with pytest.raises(ZigBuildError, match="module 'ghost'"):
+        zigwheel.build_library(
+            p.zig_source, tmp_path / "x.so", modules={"ghost": tmp_path / "nope.zig"}
+        )
