@@ -32,7 +32,12 @@ def main(argv=None) -> int:
     i = sub.add_parser(
         "inspect", help="compile a .zig file and list the functions Python will see"
     )
-    i.add_argument("source")
+    i.add_argument(
+        "source",
+        nargs="?",
+        default=".",
+        help="a .zig file, or a project directory with [tool.zigwheel] (default: .)",
+    )
     i.add_argument(
         "--zig", default="system", help='"pypi", "system" or a path (default: system)'
     )
