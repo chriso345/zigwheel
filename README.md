@@ -79,7 +79,7 @@ cache-keys = [{ file = "pyproject.toml" }, { file = "zig/**/*.zig" }]
 Export functions with `pub export fn` and register the file once in a `comptime` block:
 
 ```zig
-// zig/root.zig
+// zig/lib.zig
 const zigwheel = @import("zigwheel");
 
 comptime {
@@ -139,7 +139,7 @@ myproj.dot([1, 2, 3], [4, 5, 6])    # 32.0
 | Scaffold a new project       | `zigwheel new myproj [--zig system]`         |
 | Dev install / rebuild        | `uv sync` or `zigwheel develop`              |
 | Build wheel and sdist        | `uv build`                                   |
-| List what Python will see    | `zigwheel inspect zig/root.zig`              |
+| List what Python will see    | `zigwheel inspect zig/lib.zig`              |
 | Show the Zig in use          | `zigwheel version [--zig system]`            |
 | JIT compile in a script      | `zigwheel.compile("file.zig")`               |
 

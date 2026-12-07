@@ -11,7 +11,7 @@ requires-python = ">=3.9"
 [tool.zigwheel]
 module-name = "hello_zig._native"
 zig = "pypi"                      # or "system" / "/path/to/zig"
-zig-source = "zig/root.zig"
+zig-source = "zig/lib.zig"
 python-source = "python"
 
 # Only needed inside this repo: use the local zigwheel as the build backend.

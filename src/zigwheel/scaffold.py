@@ -20,7 +20,7 @@ def new_project(path: str | Path, zig: str = "system") -> Path:
         "pyproject.toml": t.PYPROJECT.format(
             name=name, pkg=pkg, extra="[pypi]" if zig == "pypi" else "", zig=zig
         ),
-        "zig/root.zig": t.ROOT_ZIG.format(),
+        "zig/lib.zig": t.LIB_ZIG.format(),
         f"python/{pkg}/__init__.py": t.INIT_PY.format(name=name),
         f"tests/test_{pkg}.py": t.TEST_PY.format(pkg=pkg),
         ".gitignore": t.GITIGNORE.format(pkg=pkg),

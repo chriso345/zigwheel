@@ -14,7 +14,7 @@ requires-python = ">=3.9"
 [tool.zigwheel]
 module-name = "{pkg}._native"
 zig = "{zig}"                 # "pypi" | "system" | "/path/to/zig"
-zig-source = "zig/root.zig"
+zig-source = "zig/lib.zig"
 python-source = "python"
 optimize = "ReleaseFast"
 
@@ -23,7 +23,7 @@ optimize = "ReleaseFast"
 cache-keys = [{{ file = "pyproject.toml" }}, {{ file = "zig/**/*.zig" }}]
 """
 
-ROOT_ZIG = """\
+LIB_ZIG = """\
 const zigwheel = @import("zigwheel");
 
 comptime {{

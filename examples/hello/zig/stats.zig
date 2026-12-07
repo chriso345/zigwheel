@@ -1,4 +1,4 @@
-//! A second file: only needs to be listed in `register(...)` in root.zig
+//! A second file: only needs to be listed in `register(...)` in lib.zig
 
 pub export fn mean(data: [*]const f64, len: usize) f64 {
     if (len == 0) return 0;

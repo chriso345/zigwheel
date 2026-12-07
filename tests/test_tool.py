@@ -9,7 +9,7 @@ HELLO = Path(__file__).parent.parent / "examples" / "hello"
 
 
 def test_compile_and_call():
-    native = zigwheel.compile(HELLO / "zig" / "root.zig")
+    native = zigwheel.compile(HELLO / "zig" / "lib.zig")
     assert native.add(2, 3) == 5
     assert {"add", "dot", "mean", "minmax"} <= set(native.functions)
 
@@ -74,7 +74,7 @@ def test_system_uses_path(tmp_path, monkeypatch):
     (bin_dir / _real_zig().name).symlink_to(_real_zig())
     monkeypatch.setenv("PATH", str(bin_dir))
     assert resolve_zig("system") == [str(bin_dir / _real_zig().name)]
-    native = zigwheel.compile(HELLO / "zig" / "root.zig", zig="system")
+    native = zigwheel.compile(HELLO / "zig" / "lib.zig", zig="system")
     assert native.add(1, 1) == 2
 
 
@@ -101,15 +101,17 @@ def test_wrong_version_rejected(tmp_path):
 
 
 def test_backend_reads_zig_setting_and_resolves_relative_path(tmp_path):
+    # With system
     root = new_project(tmp_path / "p", zig="system")
     text = (root / "pyproject.toml").read_text()
-    assert (
-        'zig = "system"' in text and 'requires = ["zigwheel>=' in text
-    )  # no [pypi] extra
+    assert 'zig = "system"' in text and 'requires = ["zigwheel>=' in text
+
+    # With pypi
     (root / "pyproject.toml").write_text(
         text.replace('zig = "system"', 'zig = "bin/zig"')
     )
     assert backend.Project(root).zig == str((root / "bin" / "zig").resolve())
     assert (
-        "zigwheel[pypi]" in (new_project(tmp_path / "q") / "pyproject.toml").read_text()
+        "zigwheel[pypi]"
+        in (new_project(tmp_path / "q", zig="pypi") / "pyproject.toml").read_text()
     )
