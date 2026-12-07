@@ -4,7 +4,7 @@ Configured via ``[tool.zigwheel]`` in pyproject.toml:
 
     module-name   = "hello_zig._native"   # <python package>.<library stem>
     zig           = "pypi"                # "pypi" (default) | "system" | "/path/to/zig"
-    zig-source    = "zig/lib.zig"
+    zig-source    = "zig/root.zig"
     python-source = "python"                # directory containing the package
     optimize      = "ReleaseFast"          # optional
     target        = "x86_64-linux-gnu.2.17" # optional: cross-compile / pin glibc
@@ -59,7 +59,7 @@ class Project:
         self.meta = data["project"]
         cfg = data.get("tool", {}).get("zigwheel", {})
         self.package_path, _, self.stem = cfg["module-name"].rpartition(".")
-        self.zig_source = root / cfg.get("zig-source", "zig/lib.zig")
+        self.zig_source = root / cfg.get("zig-source", "zig/root.zig")
         self.python_source = root / cfg.get("python-source", "python")
         self.optimize = cfg.get("optimize", "ReleaseFast")
         self.target = cfg.get("target")
