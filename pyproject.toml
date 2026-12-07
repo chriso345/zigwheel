@@ -1,0 +1,29 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "zigwheel"
+version = "0.0.0"
+description = "Zig FFI wheel builder for Python"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+keywords = ["zig", "ffi", "build-backend", "ctypes"]
+classifiers = [
+  "Programming Language :: Zig",
+  "Programming Language :: Python :: 3",
+]
+dependencies = ["tomli; python_version < '3.11'"]
+
+[project.optional-dependencies]
+pypi = ["ziglang>=0.17.1,<0.18"]
+
+[project.scripts]
+zigwheel = "zigwheel.__main__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/zigwheel"]
+
+[dependency-groups]
+dev = ["pytest", "ziglang>=0.17.1,<0.18"]

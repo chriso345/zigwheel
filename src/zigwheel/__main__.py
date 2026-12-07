@@ -1,0 +1,70 @@
+"""python -m zigwheel <command>"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+
+from . import compile as zig_compile
+from . import zig_version
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(
+        prog="zigwheel", description="Build and inspect Zig extensions for Python."
+    )
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    n = sub.add_parser("new", help="scaffold a new Zig-backed Python project")
+    n.add_argument(
+        "path", help="directory to create; its name becomes the project name"
+    )
+    n.add_argument(
+        "--zig",
+        choices=["pypi", "system"],
+        default="system",
+        help="where the new project gets Zig from (default: system)",
+    )
+    d = sub.add_parser("develop", help="build the Zig library in place")
+    d.add_argument(
+        "path", nargs="?", default=".", help="project directory (default: .)"
+    )
+    i = sub.add_parser(
+        "inspect", help="compile a .zig file and list the functions Python will see"
+    )
+    i.add_argument("source")
+    i.add_argument(
+        "--zig", default="system", help='"pypi", "system" or a path (default: system)'
+    )
+    v = sub.add_parser(
+        "version", help="print the Zig version and which toolchain is used"
+    )
+    v.add_argument(
+        "--zig", default="system", help='"pypi", "system" or a path (default: system)'
+    )
+    args = ap.parse_args(argv)
+
+    if args.cmd == "new":
+        from .scaffold import new_project
+
+        root = new_project(args.path, zig=args.zig)
+        print(f"created {root}\nnext: cd {root} && uv sync && uv run pytest")
+    elif args.cmd == "develop":
+        from .backend import build_in_place
+
+        print(f"built {build_in_place(args.path)}")
+    elif args.cmd == "inspect":
+        mod = zig_compile(args.source, zig=args.zig)
+        for fn in mod.functions.values():
+            print(
+                fn.zig_signature
+                + ("" if not fn._error else f"   [unsupported: {fn._error}]")
+            )
+    else:
+        from .build import resolve_zig
+
+        print(f"{zig_version(args.zig)}  ({' '.join(resolve_zig(args.zig))})")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

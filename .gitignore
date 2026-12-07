@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.zig-cache/
+zig-out/
+dist/
+*.egg-info/
+python/hello_zig/_native.*
+python/hello_zig/_zigwheel.py
+examples/*/python/*/_native.*
+examples/*/python/*/_zigwheel.py
