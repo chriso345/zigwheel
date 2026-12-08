@@ -32,12 +32,7 @@ def main(argv=None) -> int:
     i = sub.add_parser(
         "inspect", help="compile a .zig file and list the functions Python will see"
     )
-    i.add_argument(
-        "source",
-        nargs="?",
-        default=".",
-        help="a .zig file, or a project directory with [tool.zigwheel] (default: .)",
-    )
+    i.add_argument("source")
     i.add_argument(
         "--zig", default="system", help='"pypi", "system" or a path (default: system)'
     )
@@ -69,13 +64,26 @@ def main(argv=None) -> int:
             from .backend import Project
 
             p = Project(src.resolve())
-            mod = zig_compile(
-                p.zig_source,
-                optimize=p.optimize,
-                target=p.target,
-                zig=args.zig or p.zig,
-                modules=p.modules,
-            )
+            if p.build_step:  # build.zig mode: build for real, then load the result
+                import atexit
+                import shutil
+                import tempfile
+
+                from .bind import load
+
+                p.zig = args.zig or p.zig
+                tmp = tempfile.mkdtemp(prefix="zigwheel-inspect-")
+                atexit.register(shutil.rmtree, tmp, ignore_errors=True)
+                p.build_native_into(Path(tmp))
+                mod = load(Path(tmp) / p.stem)
+            else:
+                mod = zig_compile(
+                    p.zig_source,
+                    optimize=p.optimize,
+                    target=p.target,
+                    zig=args.zig or p.zig,
+                    modules=p.modules,
+                )
         else:
             mod = zig_compile(src, zig=args.zig)
         for fn in mod.functions.values():

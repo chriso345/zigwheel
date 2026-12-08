@@ -132,6 +132,48 @@ myproj.add(2, 3)                    # 5
 myproj.dot([1, 2, 3], [4, 5, 6])    # 32.0
 ```
 
+### Using `build.zig`
+
+Often libraries require a `build.zig` for additional configurations (`addOptions` modules, `build.zig.zon` dependencies, C sources). zigwheel can run a compile step in `build.zig` to build the Python extension library:
+
+```toml
+[tool.zigwheel]
+module-name = "cairn._native"
+python-source = "bindings/python"
+build-step = "python"                # runs `zig build python`
+# build-args = ["-Dsome-option=1"]   # optional extra arguments
+
+[tool.uv]
+cache-keys = [
+  { file = "pyproject.toml" }, { file = "build.zig" }, { file = "build.zig.zon" },
+  { file = "src/**/*.zig" },   { file = "bindings/python/zig/**/*.zig" },
+]
+```
+
+Add a compile step to `build.zig`:
+
+```zig
+if (b.option([]const u8, "zigwheel", "Path to zigwheel.zig (set by zigwheel)")) |zw_path| {
+    const py = b.addLibrary(.{
+        .name = "_native", // must match the library name in `module-name`
+        .linkage = .dynamic,
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("bindings/python/zig/lib.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "cairn", .module = mod }, // your module, with its addOptions etc.
+                .{ .name = "zigwheel", .module = b.createModule(.{
+                    .root_source_file = .{ .cwd_relative = zw_path },
+                }) },
+            },
+        }),
+    });
+    const py_step = b.step("python", "Build the Python extension library");
+    py_step.dependOn(&b.addInstallArtifact(py, .{}).step);
+}
+```
+
 ### Commands
 
 | Task                         | Command                                      |

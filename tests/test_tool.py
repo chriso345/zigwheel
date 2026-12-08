@@ -171,3 +171,99 @@ def test_extra_modules_and_package_only_wheel(tmp_path, monkeypatch):
         zigwheel.build_library(
             p.zig_source, tmp_path / "x.so", modules={"ghost": tmp_path / "nope.zig"}
         )
+
+
+# --------------------------------------------------------------------------- zig build mode
+BUILD_ZIG = """const std = @import("std");
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+    const mod = b.addModule("lib", .{ .root_source_file = b.path("src/root.zig"), .target = target });
+    const opts = b.addOptions();
+    opts.addOption([]const u8, "greeting", "from build.zig");
+    mod.addOptions("build", opts);
+    __BLOCK__
+}
+"""
+PY_BLOCK = """if (b.option([]const u8, "zigwheel", "set by zigwheel")) |zw| {
+        const py = b.addLibrary(.{ .name = "_native", .linkage = .dynamic, .root_module = b.createModule(.{
+            .root_source_file = b.path("bind.zig"), .target = target, .optimize = optimize,
+            .imports = &.{
+                .{ .name = "lib", .module = mod },
+                .{ .name = "zigwheel", .module = b.createModule(.{ .root_source_file = .{ .cwd_relative = zw } }) },
+            } }) });
+        b.step("python", "py").dependOn(&b.addInstallArtifact(py, .{}).step);
+    }"""
+
+
+def _build_zig_project(root: Path, block: str = PY_BLOCK, extra_cfg: str = "") -> Path:
+    (root / "src").mkdir(parents=True)
+    (root / "pkg").mkdir()
+    (root / "pkg" / "__init__.py").write_text("")
+    (root / "build.zig").write_text(BUILD_ZIG.replace("__BLOCK__", block))
+    (root / "src" / "root.zig").write_text(
+        'pub const greeting = @import("build").greeting;\n'
+    )
+    (root / "bind.zig").write_text(
+        'const zw = @import("zigwheel");\nconst lib = @import("lib");\n'
+        "comptime { zw.register(@This()); }\n"
+        'pub export fn greeting() [*:0]const u8 { const z = lib.greeting ++ "\\x00"; '
+        "return @ptrCast(z.ptr); }\n"
+    )
+    (root / "pyproject.toml").write_text(
+        '[project]\nname = "pkg"\nversion = "1.0"\n[tool.zigwheel]\n'
+        f'module-name = "pkg._native"\npython-source = "."\nbuild-step = "python"\n'
+        f'zig = "pypi"\n{extra_cfg}'
+    )
+    return root
+
+
+def test_build_step_uses_build_zig_modules(tmp_path, monkeypatch):
+    """The binding can import `@import("build")` options only build.zig can create."""
+    root = _build_zig_project(tmp_path / "p")
+    monkeypatch.chdir(root)
+    out = tmp_path / "out"
+    out.mkdir()
+    names = zipfile.ZipFile(out / backend.build_wheel(str(out))).namelist()
+    assert any(n.startswith("pkg/_native.") for n in names)
+    assert "pkg/_zigwheel.py" in names
+    assert not any(n.startswith("src/") for n in names)  # only the package
+    backend.Project(root).build_native_into(tmp_path / "chk")
+    assert zigwheel.load(tmp_path / "chk" / "_native").greeting() == "from build.zig"
+
+
+def test_build_step_inspect_project_dir(tmp_path, capsys):
+    from zigwheel.__main__ import main
+
+    root = _build_zig_project(tmp_path / "p")
+    assert main(["inspect", str(root), "--zig", "pypi"]) == 0
+    assert "fn greeting() [*:0]const u8" in capsys.readouterr().out
+
+
+def test_build_step_error_hints(tmp_path):
+    forgot_option = _build_zig_project(tmp_path / "a", block="_ = optimize;")
+    with pytest.raises(ZigBuildError, match=r"b\.option"):
+        backend.Project(forgot_option).build_native_into(tmp_path / "o1")
+
+    wrong_step = _build_zig_project(tmp_path / "b")
+    (wrong_step / "pyproject.toml").write_text(
+        (wrong_step / "pyproject.toml").read_text().replace('"python"', '"nope"')
+    )
+    with pytest.raises(ZigBuildError, match="has no step named 'nope'"):
+        backend.Project(wrong_step).build_native_into(tmp_path / "o2")
+
+    (tmp_path / "c").mkdir()
+    (tmp_path / "c" / "pyproject.toml").write_text(
+        '[project]\nname = "c"\nversion = "1"\n[tool.zigwheel]\n'
+        'module-name = "c._native"\nbuild-step = "python"\n'
+    )
+    with pytest.raises(ZigBuildError, match="build.zig"):
+        backend.Project(tmp_path / "c").build_native_into(tmp_path / "o3")
+
+
+def test_build_step_cannot_mix_with_zig_source_or_modules(tmp_path):
+    extras = ('zig-source = "bind.zig"\n', '[tool.zigwheel.modules]\nlib = "x.zig"\n')
+    for i, extra in enumerate(extras):
+        root = _build_zig_project(tmp_path / f"p{i}", extra_cfg=extra)
+        with pytest.raises(ValueError, match="cannot be combined"):
+            backend.Project(root)
