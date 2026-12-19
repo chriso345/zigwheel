@@ -10,6 +10,7 @@ HELLO = Path(__file__).parent.parent / "examples" / "hello"
 
 def test_compile_and_call():
     native = zigwheel.compile(HELLO / "zig" / "lib.zig")
+    # pyrefly: ignore[missing-attribute]
     assert native.add(2, 3) == 5
     assert {"add", "dot", "mean", "minmax"} <= set(native.functions)
 
@@ -75,6 +76,7 @@ def test_system_uses_path(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", str(bin_dir))
     assert resolve_zig("system") == [str(bin_dir / _real_zig().name)]
     native = zigwheel.compile(HELLO / "zig" / "lib.zig", zig="system")
+    # pyrefly: ignore[missing-attribute]
     assert native.add(1, 1) == 2
 
 
@@ -166,6 +168,7 @@ def test_extra_modules_and_package_only_wheel(tmp_path, monkeypatch):
     )
     assert not any(n.startswith(("tests/", "zig/")) for n in names)  # only the package
     p = backend.Project(tmp_path)
+    # pyrefly: ignore[missing-attribute]
     assert zigwheel.compile(p.zig_source, modules=p.modules).twice(21) == 42
     with pytest.raises(ZigBuildError, match="module 'ghost'"):
         zigwheel.build_library(

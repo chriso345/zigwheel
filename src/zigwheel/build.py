@@ -102,6 +102,7 @@ def build_library(
     """`zig build-lib` a root .zig file into a dynamic library at `out_file`."""
     modules = {k: Path(v).resolve() for k, v in (modules or {}).items()}
     for name, path in modules.items():
+        # pyrefly: ignore[missing-attribute]
         if not path.is_file():
             raise ZigBuildError(f"module {name!r}: file not found: {path}")
     source, out_file = Path(source).resolve(), Path(out_file).resolve()
