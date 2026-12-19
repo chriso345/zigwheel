@@ -232,6 +232,7 @@ def test_build_step_uses_build_zig_modules(tmp_path, monkeypatch):
     assert "pkg/_zigwheel.py" in names
     assert not any(n.startswith("src/") for n in names)  # only the package
     backend.Project(root).build_native_into(tmp_path / "chk")
+    # pyrefly: ignore[missing-attribute]
     assert zigwheel.load(tmp_path / "chk" / "_native").greeting() == "from build.zig"
 
 
