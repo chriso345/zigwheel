@@ -9,6 +9,8 @@ Configured via ``[tool.zigwheel]`` in pyproject.toml:
     optimize      = "ReleaseFast"           # optional
     target        = "x86_64-linux-gnu.2.17" # optional: cross-compile / pin glibc
     platform-tag  = "manylinux_2_17_x86_64" # optional: wheel platform tag
+    build-step    = "python"                # optional: run `zig build python` (your build.zig)
+    build-args    = ["-Dfoo=bar"]           # optional: extra arguments for `zig build`
 
     [tool.zigwheel.modules]                 # optional: other Zig modules the binding file can import
     hello_zig = "src/root.zig"              #  -> @import("hello_zig") in lib.zig
@@ -32,7 +34,7 @@ except ModuleNotFoundError:  # Python < 3.11
     import tomli as tomllib  # type: ignore
 
 from .bind import library_suffix
-from .build import build_library
+from .build import build_library, build_with_zig_build
 
 _HERE = Path(__file__).parent
 _IGNORE = shutil.ignore_patterns(
@@ -66,6 +68,13 @@ class Project:
         self.python_source = root / cfg.get("python-source", "python")
         self.optimize = cfg.get("optimize", "ReleaseFast")
         self.modules = {n: root / path for n, path in cfg.get("modules", {}).items()}
+        self.build_step = cfg.get("build-step")
+        self.build_args = list(cfg.get("build-args", []))
+        if self.build_step and (self.modules or "zig-source" in cfg):
+            raise ValueError(
+                "[tool.zigwheel]: `build-step` (zig build mode) cannot be combined "
+                "with `zig-source` or `modules`; define modules in build.zig instead"
+            )
         self.packages = cfg.get("packages") or [self.package_path.split(".")[0]]
         self.target = cfg.get("target")
         zig = cfg.get("zig", "pypi")
@@ -89,15 +98,28 @@ class Project:
     def build_native_into(self, package_dir: Path) -> Path:
         """Compile the Zig library and drop it, plus the runtime, into `package_dir`."""
         package_dir.mkdir(parents=True, exist_ok=True)
-        lib = build_library(
-            self.zig_source,
-            package_dir / f"{self.stem}{library_suffix()}",
-            optimize=self.optimize,
-            target=self.target,
-            cwd=self.root,
-            zig=self.zig,
-            modules=self.modules,
-        )
+        out_file = package_dir / f"{self.stem}{library_suffix()}"
+        if self.build_step:
+            lib = build_with_zig_build(
+                self.root,
+                self.build_step,
+                out_file,
+                stem=self.stem,
+                optimize=self.optimize,
+                target=self.target,
+                zig=self.zig,
+                args=self.build_args,
+            )
+        else:
+            lib = build_library(
+                self.zig_source,
+                out_file,
+                optimize=self.optimize,
+                target=self.target,
+                cwd=self.root,
+                zig=self.zig,
+                modules=self.modules,
+            )
         shutil.copyfile(_HERE / "bind.py", package_dir / "_zigwheel.py")
         return lib
 

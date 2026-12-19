@@ -140,6 +140,77 @@ def build_library(
     return out_file
 
 
+def _find_built_library(prefix: Path, stem: str) -> Path:
+    suffix = library_suffix()
+    for d in ("lib", "bin"):  # Windows installs DLLs to bin/
+        for name in (f"lib{stem}{suffix}", f"{stem}{suffix}"):
+            if (prefix / d / name).is_file():
+                return prefix / d / name
+    found = sorted(str(f.relative_to(prefix)) for f in prefix.rglob("*") if f.is_file())
+    raise ZigBuildError(
+        f"`zig build` succeeded but produced no shared library named {stem!r} "
+        f"(looked for lib{stem}{suffix} / {stem}{suffix} in lib/ and bin/). "
+        f"Installed files: {found or 'none'}. The library's `.name` in build.zig "
+        "must match the library stem in `module-name`."
+    )
+
+
+def build_with_zig_build(
+    root: str | Path,
+    step: str,
+    out_file: str | Path,
+    *,
+    stem: str,
+    optimize: str = "ReleaseFast",
+    target: str | None = None,
+    zig: str | None = None,
+    args: list[str] | tuple[str, ...] = (),
+) -> Path:
+    """Run `zig build <step>` in a project that has its own build.zig; collect the library.
+
+    The project's build.zig must declare a `zigwheel` string option (the path to
+    zigwheel.zig, passed as -Dzigwheel=...) and install a dynamic library named `stem`
+    from `step`. Use this when the library needs modules only build.zig can create
+    (addOptions, build.zig.zon dependencies, ...).
+    """
+    root, out_file = Path(root).resolve(), Path(out_file).resolve()
+    if not (root / "build.zig").is_file():
+        raise ZigBuildError(
+            f"build-step is set but {root / 'build.zig'} does not exist"
+        )
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as prefix:
+        cmd = resolve_zig(zig) + [
+            "build",
+            step,
+            f"-Dzigwheel={HELPER}",
+            f"-Doptimize={optimize}",
+            *([f"-Dtarget={target}"] if target else []),
+            *args,
+            "--prefix",
+            prefix,
+        ]
+        proc = subprocess.run(
+            cmd, check=False, cwd=root, capture_output=True, text=True
+        )
+        if proc.returncode != 0:
+            err = proc.stderr or proc.stdout
+            hint = ""
+            if 'invalid option: "zigwheel"' in err:
+                hint = (
+                    "\nHint: build.zig must declare the option, e.g. "
+                    '`b.option([]const u8, "zigwheel", "set by zigwheel")`'
+                )
+            elif f"no such step: {step}" in err:
+                hint = (
+                    f"\nHint: build.zig has no step named {step!r}; "
+                    "see `build-step` in [tool.zigwheel]."
+                )
+            raise ZigBuildError(f"zig build {step} failed:\n{err}{hint}")
+        shutil.copyfile(_find_built_library(Path(prefix), stem), out_file)
+    return out_file
+
+
 def _cache_root() -> Path:
     base = os.environ.get("ZIGWHEEL_CACHE") or os.path.join(
         tempfile.gettempdir(), "zigwheel-cache"
