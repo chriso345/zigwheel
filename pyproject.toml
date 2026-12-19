@@ -26,4 +26,4 @@ zigwheel = "zigwheel.__main__:main"
 packages = ["src/zigwheel"]
 
 [dependency-groups]
-dev = ["pytest", "ziglang>=0.17.1,<0.18"]
+dev = ["pytest", "pyrefly", "ziglang>=0.17.1,<0.18"]
