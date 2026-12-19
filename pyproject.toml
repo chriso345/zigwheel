@@ -25,5 +25,8 @@ zigwheel = "zigwheel.__main__:main"
 [tool.hatch.build.targets.wheel]
 packages = ["src/zigwheel"]
 
+[tool.pyrefly]
+project-includes = ["src/**/*.py*", "src/**/*.ipynb", "tests/**/*.py"]
+
 [dependency-groups]
-dev = ["pytest", "ziglang>=0.17.1,<0.18"]
+dev = ["pyrefly", "pytest", "ruff", "ziglang>=0.17.1,<0.18"]

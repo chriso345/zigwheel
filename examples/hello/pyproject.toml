@@ -22,5 +22,8 @@ zigwheel = { path = "../..", editable = true }
 [tool.uv]
 cache-keys = [{ file = "pyproject.toml" }, { file = "zig/**/*.zig" }]
 
+[tool.pyrefly]
+project-includes = ["**/*.py*", "**/*.ipynb"]
+
 [dependency-groups]
-dev = ["pytest"]
+dev = ["pytest", "pyrefly"]
